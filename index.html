@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="姿勢モデル作成">
+<title>姿勢・動作分析モデル作成ツール</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --panel: #ffffff;
+    --border: #cbd5e1;
+    --text: #1e293b;
+    --muted: #64748b;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --primary-soft: #eff6ff;
+    --accent: #0f172a;
+    --danger: #dc2626;
+    --success: #16a34a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+  }
+
+  /* Layout */
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    width: 100vw;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--accent);
+    color: #fff;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+  }
+  .brand-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(59,130,246,0.28);
+    color: #bfdbfe;
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+    font-family: inherit;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-success {
+    background: var(--success);
+    color: #fff;
+  }
+  .btn-success:hover { background: #15803d; }
+  .btn-ghost {
+    background: rgba(255,255,255,0.1);
+    color: #f8fafc;
+    border-color: rgba(255,255,255,0.2);
+  }
+  .btn-ghost:hover { background: rgba(255,255,255,0.2); }
+  .btn-outline {
+    background: #fff;
+    color: var(--text);
+    border-color: var(--border);
+  }
+  .btn-outline:hover { background: #f8fafc; border-color: #94a3b8; }
+  .btn-sm { padding: 5px 9px; font-size: 12px; }
+  .btn.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+
+  /* Main body */
+  .main {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Canvas Stage */
+  .stage-wrap {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(#cbd5e1 1px, transparent 1px);
+    background-size: 20px 20px;
+    background-color: #f8fafc;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #stageSvg {
+    width: 100%;
+    height: 100%;
+    max-width: 760px;
+    max-height: 760px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  .stage-hint {
+    position: absolute;
+    bottom: 10px;
+    left: 12px;
+    background: rgba(255,255,255,0.92);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(15,23,42,0.06);
+  }
+  .stage-hint b { color: var(--text); }
+
+  /* Right Sidebar */
+  .sidebar {
+    width: 310px;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .card {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 11px;
+    background: #fff;
+  }
+  .card-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .seg-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+  .seg-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+  .preset-btn {
+    text-align: left;
+    padding: 6px 8px;
+    font-size: 11.5px;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: var(--text);
+    cursor: pointer;
+    font-weight: 500;
+    font-family: inherit;
+    transition: all 0.12s;
+  }
+  .preset-btn:hover {
+    background: var(--primary-soft);
+    border-color: #93c5fd;
+    color: var(--primary);
+  }
+
+  /* Angle Control */
+  .selected-box {
+    background: var(--primary-soft);
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+    padding: 9px;
+  }
+  .selected-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e40af;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .angle-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .angle-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+  .angle-row input[type="number"] {
+    width: 62px;
+    padding: 4px 6px;
+    border: 1px solid #93c5fd;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: right;
+    font-family: inherit;
+  }
+  .step-btns {
+    display: flex;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .step-btns .btn { flex: 1; padding: 4px 0; font-size: 11.5px; }
+
+  /* Part selector chips */
+  .parts-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 8px;
+  }
+  .part-chip {
+    font-size: 11px;
+    padding: 3px 7px;
+    border-radius: 5px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #475569;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .part-chip:hover { border-color: #94a3b8; }
+  .part-chip.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+    font-weight: 600;
+  }
+
+  /* Toggle row */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    padding: 4px 0;
+  }
+  .toggle-row label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle-row input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+
+  /* Toast notification */
+  .toast {
+    position: fixed;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    background: #0f172a;
+    color: #fff;
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.22s ease;
+    z-index: 1000;
+    box-shadow: 0 8px 20px rgba(15,23,42,0.22);
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* SVG interactive cursor */
+  .body-part { cursor: grab; }
+  .body-part:active { cursor: grabbing; }
+  .move-handle { cursor: move; }
+
+  /* Mobile / Tablet vertical layout */
+  @media (max-width: 820px) {
+    .main { flex-direction: column; }
+    .stage-wrap { flex: 1 1 56%; min-height: 280px; }
+    .sidebar {
+      width: 100%;
+      flex: 0 0 44%;
+      border-left: none;
+      border-top: 1px solid var(--border);
+      padding: 10px;
+    }
+    .stage-hint { display: none; }
+    .brand-badge { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <span>姿勢・動作分析モデル作成ツール</span>
+      <span class="brand-badge">関節連動</span>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-ghost btn-sm" id="btnUndo" title="元に戻す (Ctrl+Z)">↶ 戻す</button>
+      <button class="btn btn-ghost btn-sm" id="btnReset" title="立位に戻す">↺ リセット</button>
+      <button class="btn btn-primary btn-sm" id="btnCopy">📋 画像をコピー</button>
+      <button class="btn btn-success btn-sm" id="btnDownload">⬇ PNG保存</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="stage-wrap" id="stageWrap">
+      <svg id="stageSvg" viewBox="0 0 500 560" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="stage-hint">
+        <b>操作：</b>各パーツをドラッグして回転（関節連動） ／ 中央の<b>青い十字</b>で全体移動
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <!-- View & Mode -->
+      <div class="card">
+        <div class="card-title">視点・体幹モード</div>
+        <div class="seg-grid-4" id="viewBtns">
+          <button class="btn btn-outline btn-sm active" data-view="front">正面</button>
+          <button class="btn btn-outline btn-sm" data-view="back">背面</button>
+          <button class="btn btn-outline btn-sm" data-view="right">右側面</button>
+          <button class="btn btn-outline btn-sm" data-view="left">左側面</button>
+        </div>
+        <div class="seg-grid" style="margin-top:6px;" id="torsoBtns">
+          <button class="btn btn-outline btn-sm active" data-torso="single">体幹 1パーツ</button>
+          <button class="btn btn-outline btn-sm" data-torso="split">体幹 2分割(胸郭/骨盤)</button>
+        </div>
+      </div>
+
+      <!-- Selected Part Fine-tuning -->
+      <div class="card">
+        <div class="card-title">
+          <span>選択パーツの微調整（1°単位）</span>
+        </div>
+        <div class="selected-box">
+          <div class="selected-name">
+            <span id="selPartLabel">体幹</span>
+            <button class="btn btn-outline btn-sm" id="btnPartZero" style="padding:2px 7px;font-size:11px;">0°に戻す</button>
+          </div>
+          <div class="angle-row">
+            <input type="range" id="angleSlider" min="-180" max="180" step="1" value="0">
+            <input type="number" id="angleInput" min="-180" max="180" step="1" value="0">
+            <span style="font-size:12px;color:#475569;">°</span>
+          </div>
+          <div class="step-btns">
+            <button class="btn btn-outline" data-delta="-15">-15°</button>
+            <button class="btn btn-outline" data-delta="-5">-5°</button>
+            <button class="btn btn-outline" data-delta="-1">-1°</button>
+            <button class="btn btn-outline" data-delta="1">+1°</button>
+            <button class="btn btn-outline" data-delta="5">+5°</button>
+            <button class="btn btn-outline" data-delta="15">+15°</button>
+          </div>
+        </div>
+        <div class="parts-list" id="partsList"></div>
+      </div>
+
+      <!-- Presets -->
+      <div class="card">
+        <div class="card-title">姿勢・動作プリセット</div>
+        <div class="preset-grid" id="presetBtns">
+          <button class="preset-btn" data-preset="stand">🧍 正常立位</button>
+          <button class="preset-btn" data-preset="sit">🪑 椅子座位</button>
+          <button class="preset-btn" data-preset="sitToStand">↗ 立ち上がり前傾</button>
+          <button class="preset-btn" data-preset="gaitIC">🚶 歩行：IC(初期接地)</button>
+          <button class="preset-btn" data-preset="gaitMSt">🚶 歩行：MSt(立脚中期)</button>
+          <button class="preset-btn" data-preset="kyphosis">↪ 円背・頭部前方</button>
+          <button class="preset-btn" data-preset="lateralTilt">📐 体幹側屈（右）</button>
+          <button class="preset-btn" data-preset="reach">✋ 上肢挙上・リーチ</button>
+        </div>
+      </div>
+
+      <!-- Display & Export options -->
+      <div class="card">
+        <div class="card-title">表示・書き出し設定</div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="chkGuides" checked> 重心基準線・床面を表示</label>
+        </div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="chkJoints" checked> 関節軸ドットを表示（編集中のみ）</label>
+        </div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="chkTransparent" checked> 背景を透過して書き出す</label>
+        </div>
+        <div class="toggle-row" style="margin-top:4px;">
+          <span>線の太さ</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input type="range" id="strokeWidth" min="1.5" max="4.5" step="0.5" value="2.5" style="width:100px;accent-color:var(--primary);">
+            <span id="strokeWidthVal" style="font-size:11.5px;width:28px;text-align:right;">2.5</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  // -------------------------------------------------------
+  // State
+  // -------------------------------------------------------
+  const defaultAngles = () => ({
+    pelvis: 0,
+    thorax: 0,
+    head: 0,
+    rUpperArm: 14,
+    rForearm: -6,
+    rHand: 0,
+    lUpperArm: -14,
+    lForearm: 6,
+    lHand: 0,
+    rThigh: 4,
+    rShin: -2,
+    rFoot: 0,
+    lThigh: -4,
+    lShin: 2,
+    lFoot: 0,
+  });
+
+  const defaultLateralAngles = () => ({
+    pelvis: 0,
+    thorax: 0,
+    head: 0,
+    rUpperArm: 4,
+    rForearm: -8,
+    rHand: 0,
+    lUpperArm: -4,
+    lForearm: -6,
+    lHand: 0,
+    rThigh: 0,
+    rShin: 0,
+    rFoot: 0,
+    lThigh: 0,
+    lShin: 0,
+    lFoot: 0,
+  });
+
+  const state = {
+    view: "front",       // front | back | right | left
+    torsoMode: "single", // single | split
+    rootX: 250,
+    rootY: 285,
+    angles: defaultAngles(),
+    selected: "pelvis",
+    showGuides: true,
+    showJoints: true,
+    transparentBg: true,
+    strokeWidth: 2.5,
+    history: []
+  };
+
+  const PART_LABELS = {
+    pelvis: () => state.torsoMode === "single" ? "体幹" : "骨盤",
+    thorax: () => "胸郭",
+    head: () => "頭部",
+    rUpperArm: () => "右上腕",
+    rForearm: () => "右前腕",
+    rHand: () => "右手部",
+    lUpperArm: () => "左上腕",
+    lForearm: () => "左前腕",
+    lHand: () => "左手部",
+    rThigh: () => "右大腿",
+    rShin: () => "右下腿",
+    rFoot: () => "右足部",
+    lThigh: () => "左大腿",
+    lShin: () => "左下腿",
+    lFoot: () => "左足部",
+  };
+
+  // -------------------------------------------------------
+  // Rig definition per view & torsoMode
+  // Each node has:
+  //   parent: parent id or null
+  //   px, py: offset of this joint in parent's local coordinates
+  //   shape: { cx, cy, rx, ry } in this node's local coordinates
+  //   side: 'center' | 'right' | 'left'
+  // -------------------------------------------------------
+  function buildRigDef() {
+    const isLat = state.view === "right" || state.view === "left";
+    const dir = state.view === "left" ? -1 : 1; // +1 = facing right, -1 = facing left
+    const fSign = state.view === "back" ? -1 : 1; // front: patient right is viewer left (-1), back: patient right is viewer right (+1)
+    const rX = -fSign; // viewer X direction for patient's RIGHT side
+    const lX =  fSign; // viewer X direction for patient's LEFT side
+    const split = state.torsoMode === "split";
+
+    if (!isLat) {
+      // FRONTAL VIEW (Front / Back)
+      const pelvisH = split ? 44 : 114;
+      const thoraxJointY = split ? -38 : 0;
+      const shoulderY = split ? -62 : -92;
+      const neckY = split ? -78 : -114;
+      return {
+        pelvis: {
+          parent: null, px: 0, py: 0, side: "center",
+          shape: split
+            ? { cx: 0, cy: -16, rx: 32, ry: 22 }
+            : { cx: 0, cy: -56, rx: 35, ry: 58 }
+        },
+        thorax: {
+          parent: "pelvis", px: 0, py: thoraxJointY, side: "center",
+          hidden: !split,
+          shape: { cx: 0, cy: -38, rx: 35, ry: 38 }
+        },
+        head: {
+          parent: split ? "thorax" : "pelvis", px: 0, py: neckY, side: "center",
+          shape: { cx: 0, cy: -28, rx: 26, ry: 28 },
+          faceTri: state.view === "front" ? "front" : "none"
+        },
+        // Arms
+        rUpperArm: {
+          parent: split ? "thorax" : "pelvis", px: rX * 36, py: shoulderY, side: "right",
+          shape: { cx: 0, cy: 26, rx: 10.5, ry: 28 }
+        },
+        rForearm: {
+          parent: "rUpperArm", px: 0, py: 52, side: "right",
+          shape: { cx: 0, cy: 24, rx: 8.5, ry: 25 }
+        },
+        rHand: {
+          parent: "rForearm", px: 0, py: 48, side: "right",
+          shape: { cx: 0, cy: 11, rx: 7, ry: 12 }, accent: true
+        },
+        lUpperArm: {
+          parent: split ? "thorax" : "pelvis", px: lX * 36, py: shoulderY, side: "left",
+          shape: { cx: 0, cy: 26, rx: 10.5, ry: 28 }
+        },
+        lForearm: {
+          parent: "lUpperArm", px: 0, py: 52, side: "left",
+          shape: { cx: 0, cy: 24, rx: 8.5, ry: 25 }
+        },
+        lHand: {
+          parent: "lForearm", px: 0, py: 48, side: "left",
+          shape: { cx: 0, cy: 11, rx: 7, ry: 12 }, accent: true
+        },
+        // Legs
+        rThigh: {
+          parent: "pelvis", px: rX * 18, py: 2, side: "right",
+          shape: { cx: 0, cy: 36, rx: 13, ry: 38 }
+        },
+        rShin: {
+          parent: "rThigh", px: 0, py: 72, side: "right",
+          shape: { cx: 0, cy: 35, rx: 10.5, ry: 36 }
+        },
+        rFoot: {
+          parent: "rShin", px: 0, py: 70, side: "right",
+          shape: { cx: rX * 6, cy: 7, rx: 18, ry: 8 }, accent: true
+        },
+        lThigh: {
+          parent: "pelvis", px: lX * 18, py: 2, side: "left",
+          shape: { cx: 0, cy: 36, rx: 13, ry: 38 }
+        },
+        lShin: {
+          parent: "lThigh", px: 0, py: 72, side: "left",
+          shape: { cx: 0, cy: 35, rx: 10.5, ry: 36 }
+        },
+        lFoot: {
+          parent: "lShin", px: 0, py: 70, side: "left",
+          shape: { cx: lX * 6, cy: 7, rx: 18, ry: 8 }, accent: true
+        }
+      };
+    } else {
+      // SAGITTAL VIEW (Right facing / Left facing)
+      const thoraxJointY = split ? -38 : 0;
+      const shoulderY = split ? -60 : -90;
+      const neckY = split ? -78 : -114;
+      // Right facing -> right side is near (foreground), left side is far (background gray)
+      // Left facing  -> left side is near (foreground), right side is far (background gray)
+      return {
+        pelvis: {
+          parent: null, px: 0, py: 0, side: "center",
+          shape: split
+            ? { cx: 0, cy: -16, rx: 24, ry: 22 }
+            : { cx: 0, cy: -56, rx: 24, ry: 58 }
+        },
+        thorax: {
+          parent: "pelvis", px: 0, py: thoraxJointY, side: "center",
+          hidden: !split,
+          shape: { cx: 0, cy: -38, rx: 24, ry: 38 }
+        },
+        head: {
+          parent: split ? "thorax" : "pelvis", px: dir * 2, py: neckY, side: "center",
+          shape: { cx: 0, cy: -28, rx: 25, ry: 28 },
+          faceTri: dir > 0 ? "right" : "left"
+        },
+        // Arms
+        rUpperArm: {
+          parent: split ? "thorax" : "pelvis", px: 0, py: shoulderY, side: "right",
+          shape: { cx: 0, cy: 26, rx: 10, ry: 28 }
+        },
+        rForearm: {
+          parent: "rUpperArm", px: 0, py: 52, side: "right",
+          shape: { cx: 0, cy: 24, rx: 8.5, ry: 25 }
+        },
+        rHand: {
+          parent: "rForearm", px: 0, py: 48, side: "right",
+          shape: { cx: 0, cy: 11, rx: 7, ry: 12 }, accent: true
+        },
+        lUpperArm: {
+          parent: split ? "thorax" : "pelvis", px: 0, py: shoulderY, side: "left",
+          shape: { cx: 0, cy: 26, rx: 10, ry: 28 }
+        },
+        lForearm: {
+          parent: "lUpperArm", px: 0, py: 52, side: "left",
+          shape: { cx: 0, cy: 24, rx: 8.5, ry: 25 }
+        },
+        lHand: {
+          parent: "lForearm", px: 0, py: 48, side: "left",
+          shape: { cx: 0, cy: 11, rx: 7, ry: 12 }, accent: true
+        },
+        // Legs
+        rThigh: {
+          parent: "pelvis", px: 0, py: 2, side: "right",
+          shape: { cx: 0, cy: 36, rx: 14.5, ry: 38 }
+        },
+        rShin: {
+          parent: "rThigh", px: 0, py: 72, side: "right",
+          shape: { cx: 0, cy: 35, rx: 11, ry: 36 }
+        },
+        rFoot: {
+          parent: "rShin", px: 0, py: 70, side: "right",
+          shape: { cx: dir * 13, cy: 7, rx: 22, ry: 8 }, accent: true
+        },
+        lThigh: {
+          parent: "pelvis", px: 0, py: 2, side: "left",
+          shape: { cx: 0, cy: 36, rx: 14.5, ry: 38 }
+        },
+        lShin: {
+          parent: "lThigh", px: 0, py: 72, side: "left",
+          shape: { cx: 0, cy: 35, rx: 11, ry: 36 }
+        },
+        lFoot: {
+          parent: "lShin", px: 0, py: 70, side: "left",
+          shape: { cx: dir * 13, cy: 7, rx: 22, ry: 8 }, accent: true
+        }
+      };
+    }
+  }
+
+  // Forward kinematics: compute world transform (joint x, y, worldAngleDeg) for every part
+  function computeWorldTransforms(rig) {
+    const world = {};
+    const order = [
+      "pelvis", "thorax", "head",
+      "rUpperArm", "rForearm", "rHand",
+      "lUpperArm", "lForearm", "lHand",
+      "rThigh", "rShin", "rFoot",
+      "lThigh", "lShin", "lFoot"
+    ];
+    for (const id of order) {
+      const node = rig[id];
+      const localAngle = (id === "thorax" && state.torsoMode === "single") ? 0 : (state.angles[id] || 0);
+      if (!node.parent) {
+        world[id] = {
+          jx: state.rootX,
+          jy: state.rootY,
+          angle: localAngle,
+          parentAngle: 0
+        };
+      } else {
+        const p = world[node.parent];
+        const rad = p.angle * Math.PI / 180;
+        const cos = Math.cos(rad), sin = Math.sin(rad);
+        const jx = p.jx + node.px * cos - node.py * sin;
+        const jy = p.jy + node.px * sin + node.py * cos;
+        world[id] = {
+          jx, jy,
+          angle: p.angle + localAngle,
+          parentAngle: p.angle
+        };
+      }
+    }
+    return world;
+  }
+
+  // Draw order (z-index) depending on view so foreground limbs sit on top of torso
+  function getDrawOrder() {
+    if (state.view === "right") {
+      // Left side is far (behind), Right side is near (front)
+      return [
+        "lUpperArm", "lForearm", "lHand",
+        "lThigh", "lShin", "lFoot",
+        "pelvis", "thorax", "head",
+        "rThigh", "rShin", "rFoot",
+        "rUpperArm", "rForearm", "rHand"
+      ];
+    } else if (state.view === "left") {
+      // Right side is far (behind), Left side is near (front)
+      return [
+        "rUpperArm", "rForearm", "rHand",
+        "rThigh", "rShin", "rFoot",
+        "pelvis", "thorax", "head",
+        "lThigh", "lShin", "lFoot",
+        "lUpperArm", "lForearm", "lHand"
+      ];
+    } else {
+      return [
+        "rThigh", "rShin", "rFoot",
+        "lThigh", "lShin", "lFoot",
+        "pelvis", "thorax", "head",
+        "rUpperArm", "rForearm", "rHand",
+        "lUpperArm", "lForearm", "lHand"
+      ];
+    }
+  }
+
+  function isFarSide(side) {
+    if (state.view === "right" && side === "left") return true;
+    if (state.view === "left" && side === "right") return true;
+    return false;
+  }
+
+  // -------------------------------------------------------
+  // Render SVG
+  // -------------------------------------------------------
+  const svg = document.getElementById("stageSvg");
+
+  function el(tag, attrs = {}) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  }
+
+  function render(forExport = false) {
+    svg.innerHTML = "";
+    const rig = buildRigDef();
+    const world = computeWorldTransforms(rig);
+    const sw = state.strokeWidth;
+
+    // Guides layer
+    if (state.showGuides) {
+      const guidesG = el("g", { id: "guidesLayer" });
+      // Plumb line
+      guidesG.appendChild(el("line", {
+        x1: state.rootX, y1: 35, x2: state.rootX, y2: 515,
+        stroke: "#94a3b8", "stroke-width": 1.4, "stroke-dasharray": "6 5"
+      }));
+      // Floor line
+      guidesG.appendChild(el("line", {
+        x1: 90, y1: 452, x2: 410, y2: 452,
+        stroke: "#cbd5e1", "stroke-width": 2
+      }));
+      svg.appendChild(guidesG);
+    }
+
+    // Model layer
+    const modelG = el("g", { id: "modelLayer" });
+    const drawOrder = getDrawOrder();
+
+    for (const id of drawOrder) {
+      const node = rig[id];
+      if (node.hidden) continue;
+      const w = world[id];
+      const far = isFarSide(node.side);
+      const isSelected = !forExport && state.selected === id;
+
+      const fillColor = far
+        ? (node.accent ? "#cbd5e1" : "#e2e8f0")
+        : (node.accent ? "#f1f5f9" : "#ffffff");
+      const strokeColor = isSelected ? "#2563eb" : (far ? "#64748b" : "#1e293b");
+      const strokeW = isSelected ? sw + 1.0 : sw;
+
+      const g = el("g", {
+        class: "body-part",
+        "data-part": id,
+        transform: `translate(${w.jx.toFixed(2)}, ${w.jy.toFixed(2)}) rotate(${w.angle.toFixed(2)})`
+      });
+
+      const sh = node.shape;
+      g.appendChild(el("ellipse", {
+        cx: sh.cx, cy: sh.cy, rx: sh.rx, ry: sh.ry,
+        fill: fillColor,
+        stroke: strokeColor,
+        "stroke-width": strokeW
+      }));
+
+      // Face / Nose orientation triangle inside head
+      if (node.faceTri === "front") {
+        g.appendChild(el("polygon", {
+          points: `0,${sh.cy - 8} -9,${sh.cy + 9} 9,${sh.cy + 9}`,
+          fill: "#e2e8f0",
+          stroke: strokeColor,
+          "stroke-width": Math.max(1.5, sw * 0.8),
+          "stroke-linejoin": "round"
+        }));
+      } else if (node.faceTri === "right") {
+        g.appendChild(el("polygon", {
+          points: `${sh.cx + sh.rx + 10},${sh.cy + 2} ${sh.cx + sh.rx - 3},${sh.cy - 7} ${sh.cx + sh.rx - 3},${sh.cy + 10}`,
+          fill: "#e2e8f0",
+          stroke: strokeColor,
+          "stroke-width": Math.max(1.5, sw * 0.8),
+          "stroke-linejoin": "round"
+        }));
+      } else if (node.faceTri === "left") {
+        g.appendChild(el("polygon", {
+          points: `${sh.cx - sh.rx - 10},${sh.cy + 2} ${sh.cx - sh.rx + 3},${sh.cy - 7} ${sh.cx - sh.rx + 3},${sh.cy + 10}`,
+          fill: "#e2e8f0",
+          stroke: strokeColor,
+          "stroke-width": Math.max(1.5, sw * 0.8),
+          "stroke-linejoin": "round"
+        }));
+      }
+
+      modelG.appendChild(g);
+    }
+
+    svg.appendChild(modelG);
+
+    // Editor overlay (Joints & Root move handle) - hidden on export
+    if (!forExport) {
+      const uiG = el("g", { id: "uiOverlay" });
+
+      if (state.showJoints) {
+        for (const id of drawOrder) {
+          const node = rig[id];
+          if (node.hidden || id === "pelvis") continue;
+          const w = world[id];
+          const isSel = state.selected === id;
+          uiG.appendChild(el("circle", {
+            cx: w.jx, cy: w.jy,
+            r: isSel ? 5.5 : 3.2,
+            fill: isSel ? "#2563eb" : "#94a3b8",
+            stroke: "#ffffff",
+            "stroke-width": 1.4,
+            "pointer-events": "none"
+          }));
+        }
+      }
+
+      // Root move handle (blue crosshair circle at rootX, rootY)
+      const mh = el("g", {
+        class: "move-handle",
+        id: "rootMoveHandle",
+        transform: `translate(${state.rootX}, ${state.rootY})`
+      });
+      mh.appendChild(el("circle", {
+        cx: 0, cy: 0, r: 10,
+        fill: "rgba(37, 99, 235, 0.16)",
+        stroke: "#2563eb",
+        "stroke-width": 1.6
+      }));
+      mh.appendChild(el("line", { x1: -5, y1: 0, x2: 5, y2: 0, stroke: "#2563eb", "stroke-width": 1.6 }));
+      mh.appendChild(el("line", { x1: 0, y1: -5, x2: 0, y2: 5, stroke: "#2563eb", "stroke-width": 1.6 }));
+      uiG.appendChild(mh);
+
+      svg.appendChild(uiG);
+    }
+
+    syncSidebarUI();
+  }
+
+  // -------------------------------------------------------
+  // History (Undo)
+  // -------------------------------------------------------
+  function pushHistory() {
+    state.history.push(JSON.stringify({
+      view: state.view,
+      torsoMode: state.torsoMode,
+      rootX: state.rootX,
+      rootY: state.rootY,
+      angles: state.angles
+    }));
+    if (state.history.length > 50) state.history.shift();
+  }
+
+  function undo() {
+    if (state.history.length === 0) {
+      showToast("これ以上戻せません");
+      return;
+    }
+    const prev = JSON.parse(state.history.pop());
+    state.view = prev.view;
+    state.torsoMode = prev.torsoMode;
+    state.rootX = prev.rootX;
+    state.rootY = prev.rootY;
+    state.angles = prev.angles;
+    updateModeButtons();
+    render();
+  }
+
+  // -------------------------------------------------------
+  // Pointer Interaction (Drag to rotate part / move root)
+  // -------------------------------------------------------
+  let dragMode = null; // 'rotate' | 'move'
+  let dragPart = null;
+  let dragPivot = { x: 0, y: 0 };
+  let dragStartPointerAngle = 0;
+  let dragStartPartAngle = 0;
+  let dragStartRoot = { x: 0, y: 0 };
+  let dragStartPt = { x: 0, y: 0 };
+  let historyPushedForDrag = false;
+
+  function clientToSvg(clientX, clientY) {
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return { x: 0, y: 0 };
+    const res = pt.matrixTransform(ctm.inverse());
+    return { x: res.x, y: res.y };
+  }
+
+  function normalizeAngle(deg) {
+    let a = ((deg + 180) % 360 + 360) % 360 - 180;
+    return Math.round(a);
+  }
+
+  svg.addEventListener("pointerdown", (e) => {
+    const moveTarget = e.target.closest("#rootMoveHandle");
+    const partTarget = e.target.closest(".body-part");
+
+    if (moveTarget) {
+      e.preventDefault();
+      svg.setPointerCapture(e.pointerId);
+      dragMode = "move";
+      dragStartPt = clientToSvg(e.clientX, e.clientY);
+      dragStartRoot = { x: state.rootX, y: state.rootY };
+      historyPushedForDrag = false;
+      return;
+    }
+
+    if (partTarget) {
+      e.preventDefault();
+      svg.setPointerCapture(e.pointerId);
+      const partId = partTarget.getAttribute("data-part");
+      state.selected = partId;
+      const rig = buildRigDef();
+      const world = computeWorldTransforms(rig);
+      const w = world[partId];
+      const pt = clientToSvg(e.clientX, e.clientY);
+
+      dragMode = "rotate";
+      dragPart = partId;
+      dragPivot = { x: w.jx, y: w.jy };
+      dragStartPointerAngle = Math.atan2(pt.y - w.jy, pt.x - w.jx) * 180 / Math.PI;
+      dragStartPartAngle = state.angles[partId] || 0;
+      historyPushedForDrag = false;
+      render();
+    }
+  });
+
+  svg.addEventListener("pointermove", (e) => {
+    if (!dragMode) return;
+    e.preventDefault();
+    const pt = clientToSvg(e.clientX, e.clientY);
+
+    if (!historyPushedForDrag) {
+      pushHistory();
+      historyPushedForDrag = true;
+    }
+
+    if (dragMode === "move") {
+      state.rootX = Math.max(60, Math.min(440, Math.round(dragStartRoot.x + (pt.x - dragStartPt.x))));
+      state.rootY = Math.max(120, Math.min(440, Math.round(dragStartRoot.y + (pt.y - dragStartPt.y))));
+      render();
+    } else if (dragMode === "rotate" && dragPart) {
+      const curAngle = Math.atan2(pt.y - dragPivot.y, pt.x - dragPivot.x) * 180 / Math.PI;
+      let delta = curAngle - dragStartPointerAngle;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      let nextAngle = normalizeAngle(dragStartPartAngle + delta);
+      if (e.shiftKey) nextAngle = Math.round(nextAngle / 15) * 15;
+      state.angles[dragPart] = nextAngle;
+      render();
+    }
+  });
+
+  function endDrag() {
+    dragMode = null;
+    dragPart = null;
+  }
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+
+  // -------------------------------------------------------
+  // Sidebar UI Sync & Controls
+  // -------------------------------------------------------
+  const selPartLabel = document.getElementById("selPartLabel");
+  const angleSlider = document.getElementById("angleSlider");
+  const angleInput = document.getElementById("angleInput");
+  const partsListEl = document.getElementById("partsList");
+
+  function buildPartsChips() {
+    partsListEl.innerHTML = "";
+    const ids = [
+      "pelvis",
+      ...(state.torsoMode === "split" ? ["thorax"] : []),
+      "head",
+      "rUpperArm", "rForearm", "rHand",
+      "lUpperArm", "lForearm", "lHand",
+      "rThigh", "rShin", "rFoot",
+      "lThigh", "lShin", "lFoot"
+    ];
+    for (const id of ids) {
+      const btn = document.createElement("button");
+      btn.className = "part-chip" + (state.selected === id ? " active" : "");
+      btn.textContent = PART_LABELS[id]();
+      btn.addEventListener("click", () => {
+        state.selected = id;
+        render();
+      });
+      partsListEl.appendChild(btn);
+    }
+  }
+
+  function syncSidebarUI() {
+    if (state.torsoMode === "single" && state.selected === "thorax") {
+      state.selected = "pelvis";
+    }
+    selPartLabel.textContent = PART_LABELS[state.selected]();
+    const val = Math.round(state.angles[state.selected] || 0);
+    angleSlider.value = val;
+    angleInput.value = val;
+    buildPartsChips();
+  }
+
+  function updateModeButtons() {
+    document.querySelectorAll("#viewBtns button").forEach(b => {
+      b.classList.toggle("active", b.dataset.view === state.view);
+    });
+    document.querySelectorAll("#torsoBtns button").forEach(b => {
+      b.classList.toggle("active", b.dataset.torso === state.torsoMode);
+    });
+  }
+
+  angleSlider.addEventListener("pointerdown", () => pushHistory());
+  angleSlider.addEventListener("input", () => {
+    state.angles[state.selected] = parseInt(angleSlider.value, 10) || 0;
+    render();
+  });
+  angleInput.addEventListener("change", () => {
+    pushHistory();
+    let v = parseInt(angleInput.value, 10);
+    if (isNaN(v)) v = 0;
+    v = Math.max(-180, Math.min(180, v));
+    state.angles[state.selected] = v;
+    render();
+  });
+
+  document.getElementById("btnPartZero").addEventListener("click", () => {
+    pushHistory();
+    state.angles[state.selected] = 0;
+    render();
+  });
+
+  document.querySelectorAll(".step-btns button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      pushHistory();
+      const d = parseInt(btn.dataset.delta, 10);
+      state.angles[state.selected] = normalizeAngle((state.angles[state.selected] || 0) + d);
+      render();
+    });
+  });
+
+  // View switch
+  document.querySelectorAll("#viewBtns button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const nextView = btn.dataset.view;
+      if (nextView === state.view) return;
+      pushHistory();
+      const wasLat = state.view === "right" || state.view === "left";
+      const nowLat = nextView === "right" || nextView === "left";
+      state.view = nextView;
+      if (wasLat !== nowLat) {
+        state.angles = nowLat ? defaultLateralAngles() : defaultAngles();
+        state.rootX = 250;
+        state.rootY = 285;
+      } else if (wasLat && nowLat) {
+        // Flip angles when switching right <-> left facing
+        for (const k of Object.keys(state.angles)) {
+          state.angles[k] = -state.angles[k];
+        }
+      }
+      updateModeButtons();
+      render();
+    });
+  });
+
+  // Torso mode switch
+  document.querySelectorAll("#torsoBtns button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const nextMode = btn.dataset.torso;
+      if (nextMode === state.torsoMode) return;
+      pushHistory();
+      state.torsoMode = nextMode;
+      if (nextMode === "single") {
+        state.angles.thorax = 0;
+        if (state.selected === "thorax") state.selected = "pelvis";
+      }
+      updateModeButtons();
+      render();
+    });
+  });
+
+  // -------------------------------------------------------
+  // Presets
+  // -------------------------------------------------------
+  function applyPreset(name) {
+    pushHistory();
+    const isLat = state.view === "right" || state.view === "left";
+    const s = state.view === "left" ? -1 : 1; // +1 for right facing, -1 for left facing
+
+    if (name === "stand") {
+      state.rootX = 250; state.rootY = 285;
+      state.angles = isLat ? defaultLateralAngles() : defaultAngles();
+    } else if (name === "sit") {
+      if (!isLat) { state.view = "right"; }
+      const d = state.view === "left" ? -1 : 1;
+      state.rootX = 250; state.rootY = 305;
+      state.angles = {
+        ...defaultLateralAngles(),
+        pelvis: d * -6, thorax: d * 4, head: d * 4,
+        rUpperArm: d * -10, rForearm: d * -68, rHand: 0,
+        lUpperArm: d * -14, lForearm: d * -64, lHand: 0,
+        rThigh: d * -86, rShin: d * 88, rFoot: 0,
+        lThigh: d * -84, lShin: d * 86, lFoot: 0
+      };
+    } else if (name === "sitToStand") {
+      if (!isLat) { state.view = "right"; }
+      const d = state.view === "left" ? -1 : 1;
+      state.torsoMode = "split";
+      state.rootX = 250; state.rootY = 310;
+      state.angles = {
+        ...defaultLateralAngles(),
+        pelvis: d * 32, thorax: d * 8, head: d * -22,
+        rUpperArm: d * -36, rForearm: d * -20, rHand: 0,
+        lUpperArm: d * -42, lForearm: d * -18, lHand: 0,
+        rThigh: d * -92, rShin: d * 78, rFoot: d * -18,
+        lThigh: d * -90, lShin: d * 76, lFoot: d * -18
+      };
+    } else if (name === "gaitIC") {
+      if (!isLat) { state.view = "right"; }
+      const d = state.view === "left" ? -1 : 1;
+      state.rootX = 250; state.rootY = 290;
+      state.angles = {
+        ...defaultLateralAngles(),
+        pelvis: d * 4, thorax: 0, head: d * -2,
+        rUpperArm: d * 18, rForearm: d * -18, rHand: 0,
+        lUpperArm: d * -18, lForearm: d * -26, lHand: 0,
+        rThigh: d * -28, rShin: d * 6, rFoot: d * -12,
+        lThigh: d * 18, lShin: d * 18, lFoot: d * -8
+      };
+    } else if (name === "gaitMSt") {
+      if (!isLat) { state.view = "right"; }
+      const d = state.view === "left" ? -1 : 1;
+      state.rootX = 250; state.rootY = 282;
+      state.angles = {
+        ...defaultLateralAngles(),
+        pelvis: d * 2, thorax: 0, head: 0,
+        rUpperArm: d * 6, rForearm: d * -12, rHand: 0,
+        lUpperArm: d * -6, lForearm: d * -16, lHand: 0,
+        rThigh: d * 2, rShin: d * 4, rFoot: d * -6,
+        lThigh: d * -24, lShin: d * 46, lFoot: d * -6
+      };
+    } else if (name === "kyphosis") {
+      if (!isLat) { state.view = "right"; }
+      const d = state.view === "left" ? -1 : 1;
+      state.torsoMode = "split";
+      state.rootX = 250; state.rootY = 292;
+      state.angles = {
+        ...defaultLateralAngles(),
+        pelvis: d * -10, thorax: d * 26, head: d * -12,
+        rUpperArm: d * -12, rForearm: d * -14, rHand: 0,
+        lUpperArm: d * -16, lForearm: d * -12, lHand: 0,
+        rThigh: d * -10, rShin: d * 14, rFoot: d * -4,
+        lThigh: d * -10, lShin: d * 14, lFoot: d * -4
+      };
+    } else if (name === "lateralTilt") {
+      state.view = "front";
+      state.torsoMode = "split";
+      state.rootX = 250; state.rootY = 285;
+      state.angles = {
+        ...defaultAngles(),
+        pelvis: -6, thorax: -16, head: 14,
+        rUpperArm: 26, rForearm: -4, rHand: 0,
+        lUpperArm: -6, lForearm: 8, lHand: 0,
+        rThigh: 8, rShin: -2, rFoot: 0,
+        lThigh: 2, lShin: 4, lFoot: 0
+      };
+    } else if (name === "reach") {
+      if (!isLat) { state.view = "right"; }
+      const d = state.view === "left" ? -1 : 1;
+      state.rootX = 250; state.rootY = 285;
+      state.angles = {
+        ...defaultLateralAngles(),
+        pelvis: d * 6, thorax: d * 4, head: d * -6,
+        rUpperArm: d * -110, rForearm: d * -12, rHand: 0,
+        lUpperArm: d * 8, lForearm: d * -10, lHand: 0,
+        rThigh: d * -4, rShin: d * 4, rFoot: 0,
+        lThigh: d * 4, lShin: 0, lFoot: 0
+      };
+    }
+    updateModeButtons();
+    render();
+  }
+
+  document.querySelectorAll("#presetBtns button").forEach(btn => {
+    btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+  });
+
+  // Display options
+  document.getElementById("chkGuides").addEventListener("change", (e) => {
+    state.showGuides = e.target.checked;
+    render();
+  });
+  document.getElementById("chkJoints").addEventListener("change", (e) => {
+    state.showJoints = e.target.checked;
+    render();
+  });
+  document.getElementById("chkTransparent").addEventListener("change", (e) => {
+    state.transparentBg = e.target.checked;
+  });
+  const strokeInput = document.getElementById("strokeWidth");
+  const strokeVal = document.getElementById("strokeWidthVal");
+  strokeInput.addEventListener("input", () => {
+    state.strokeWidth = parseFloat(strokeInput.value);
+    strokeVal.textContent = state.strokeWidth.toFixed(1);
+    render();
+  });
+
+  // Header buttons
+  document.getElementById("btnUndo").addEventListener("click", undo);
+  document.getElementById("btnReset").addEventListener("click", () => applyPreset("stand"));
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      undo();
+    }
+  });
+
+  // -------------------------------------------------------
+  // Auto-cropped High-Res PNG Export & Copy to Clipboard
+  // -------------------------------------------------------
+  function generatePngBlob() {
+    return new Promise((resolve, reject) => {
+      // Render clean version without selection highlight or UI overlay
+      render(true);
+
+      // Compute tight bounding box of model (and guides if visible)
+      const modelLayer = document.getElementById("modelLayer");
+      const bbox = modelLayer.getBBox();
+      const pad = 22;
+      const x = Math.floor(bbox.x - pad);
+      const y = Math.floor(bbox.y - pad);
+      const w = Math.ceil(bbox.width + pad * 2);
+      const h = Math.ceil(bbox.height + pad * 2);
+
+      // Clone SVG and set tight viewBox
+      const clone = svg.cloneNode(true);
+      clone.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+      const scale = 3; // High-resolution 3x for crisp print/Word paste
+      clone.setAttribute("width", w * scale);
+      clone.setAttribute("height", h * scale);
+
+      if (!state.transparentBg) {
+        const bgRect = el("rect", { x, y, width: w, height: h, fill: "#ffffff" });
+        clone.insertBefore(bgRect, clone.firstChild);
+      }
+
+      // Restore interactive view immediately
+      render(false);
+
+      const xml = new XMLSerializer().serializeToString(clone);
+      const svgBlob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = w * scale;
+        canvas.height = h * scale;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("PNG生成に失敗しました"));
+        }, "image/png");
+      };
+      img.onerror = (err) => {
+        URL.revokeObjectURL(url);
+        reject(err);
+      };
+      img.src = url;
+    });
+  }
+
+  document.getElementById("btnCopy").addEventListener("click", async () => {
+    try {
+      const blob = await generatePngBlob();
+      if (navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        showToast("画像をコピーしました！WordやGoogleドキュメントに貼り付けできます");
+      } else {
+        throw new Error("Clipboard API未対応");
+      }
+    } catch (err) {
+      showToast("コピーに非対応の環境です。「PNG保存」をご利用ください");
+    }
+  });
+
+  document.getElementById("btnDownload").addEventListener("click", async () => {
+    try {
+      const blob = await generatePngBlob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const now = new Date();
+      const ts = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,"0")}${String(now.getDate()).padStart(2,"0")}_${String(now.getHours()).padStart(2,"0")}${String(now.getMinutes()).padStart(2,"0")}`;
+      a.href = url;
+      a.download = `posture_${state.view}_${ts}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("PNG画像を保存しました");
+    } catch (err) {
+      showToast("保存に失敗しました");
+    }
+  });
+
+  // Toast helper
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  }
+
+  // Initial render
+  render();
+})();
+</script>
+</body>
+</html>
